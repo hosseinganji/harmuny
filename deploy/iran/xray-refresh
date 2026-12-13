@@ -1,0 +1,8 @@
+#!/bin/sh
+# Daily (cron): speed-test every v2ray link and rebuild xray's config with the fastest ones.
+set -e
+cd /opt/xray
+python3 xray-config.py /root/v2ray.txt all.json 127.0.0.1,172.17.0.1
+python3 xray-speedtest.py all.json "${SPEEDTEST_URL:-https://github.com/XTLS/Xray-core/releases/download/v26.11.9/Xray-linux-64.zip}" 12 > speedtest.log
+python3 xray-config.py /root/v2ray.txt config.json 127.0.0.1,172.17.0.1 speeds.json
+./xray run -test -c config.json > /dev/null && systemctl restart xray

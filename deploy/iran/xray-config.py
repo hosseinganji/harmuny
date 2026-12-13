@@ -1,10 +1,13 @@
 #!/usr/bin/env python3
 """Build an xray config from a file of vless:// links (one per line): every server becomes an outbound, a
 balancer sends traffic through the quickest one that answers, and the observatory keeps checking them all.
-Usage: xray-config.py LINKS_FILE OUT_JSON LISTEN_ADDR[,LISTEN_ADDR…]"""
-import json, sys, urllib.parse as up
+Usage: xray-config.py LINKS_FILE OUT_JSON LISTEN_ADDR[,LISTEN_ADDR…] [SPEEDS_JSON]
+With SPEEDS_JSON (from xray-speedtest.py), only the ten fastest servers that passed real data are kept: the
+balancer picks by ping, and a quick ping says nothing about how much a server can carry."""
+import json, os, sys, urllib.parse as up
 
 links_file, out, listen = sys.argv[1], sys.argv[2], sys.argv[3]
+speeds = sys.argv[4] if len(sys.argv) > 4 and os.path.exists(sys.argv[4]) else None
 outbounds = []
 for line in open(links_file):
     line = line.strip()
@@ -31,6 +34,13 @@ for line in open(links_file):
             'wsSettings': {'path': up.unquote(q.get('path', '/')), 'headers': {'Host': q.get('host') or tls['serverName']}},
         },
     })
+
+if speeds:
+    by_address = {x['address']: x['speed'] for x in json.load(open(speeds))}
+    fast = sorted((o for o in outbounds if by_address.get(o['settings']['vnext'][0]['address'], 0) > 30 * 1024),
+                  key=lambda o: -by_address[o['settings']['vnext'][0]['address']])[:10]
+    if fast:
+        outbounds = fast
 
 config = {
     'log': {'loglevel': 'warning'},
