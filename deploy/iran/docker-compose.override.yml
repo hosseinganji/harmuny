@@ -1,0 +1,36 @@
+# The Iran server: Telegram is reached through xray (v2ray) running on the host (deploy/iran/README.md).
+# Copied to /opt/smart-music/docker-compose.override.yml there; docker compose merges it automatically.
+x-proxy: &proxy
+  extra_hosts:
+    - "host.docker.internal:host-gateway"
+
+services:
+  app:
+    <<: *proxy
+  worker:
+    <<: *proxy
+  covers:
+    <<: *proxy
+  downloads:
+    <<: *proxy
+  scheduler:
+    <<: *proxy
+
+  # Telegram's local Bot API server can't use a proxy itself, so it lives in a network namespace whose
+  # traffic all goes through a tun2socks tunnel to xray.
+  tunnel:
+    build: ./deploy/iran/tunnel
+    image: harmony-tunnel
+    restart: unless-stopped
+    profiles: [bigfiles]
+    cap_add: [NET_ADMIN]
+    devices: ["/dev/net/tun:/dev/net/tun"]
+    environment:
+      PROXY: socks5://172.17.0.1:10808
+    networks:
+      default:
+        aliases: [telegram-bot-api]
+
+  telegram-bot-api:
+    network_mode: service:tunnel
+    depends_on: [tunnel]

@@ -47,3 +47,10 @@
 		file_server
 	}
 }
+
+# Hazer (the attendance system in /opt/hazer, a separate compose project) shares this HTTPS front door.
+# Its container joins this stack's network as "hazer-web"; while it is not running, the site answers 502.
+{$HAZER_DOMAIN:hazer.harmony-musics.ir} {
+	encode zstd gzip
+	reverse_proxy hazer-web:8000
+}

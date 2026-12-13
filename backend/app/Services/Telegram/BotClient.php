@@ -35,7 +35,8 @@ class BotClient
             ->connectTimeout(15)
             ->acceptJson();
 
-        if ($proxy = config('music.telegram_proxy')) {
+        // The proxy is for reaching Telegram; our own local Bot API server is reached directly (it has its own way out).
+        if (($proxy = config('music.telegram_proxy')) && ! config('music.bot.local_server')) {
             $request = $request->withOptions(['proxy' => $proxy]);
         }
 
