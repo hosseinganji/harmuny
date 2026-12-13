@@ -18,7 +18,8 @@ git reset --quiet --hard origin/main
 rev=$(git rev-parse --short HEAD)
 echo "==> Deploying main at $rev"
 
-rsync -a --delete --exclude=.git --exclude=/.env --exclude='/.env.bak-*' "$SRC/" "$APP/"
+# Per-server files stay: .env, its backups, and docker-compose.override.yml (e.g. the Iran server's tunnel).
+rsync -a --delete --exclude=.git --exclude=/.env --exclude='/.env.bak-*' --exclude=/docker-compose.override.yml "$SRC/" "$APP/"
 echo "$rev" > "$APP/REVISION"
 
 cd "$APP"
