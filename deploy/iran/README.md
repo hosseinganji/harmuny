@@ -15,3 +15,8 @@ Users get a domestic server (fast on every operator, domestic traffic); everythi
   `NO_PROXY=localhost,127.0.0.1,mysql,telegram-bot-api,app`.
 - **Telegram's local Bot API server** can't use a proxy, so `docker-compose.override.yml` (this folder's copy)
   puts it behind a tun2socks tunnel.
+- **Deploys** are pulled, not pushed: GitHub Actions can't SSH in (Iran's filtering stalls SSH handshakes from
+  abroad), so cron runs `smart-music-autodeploy` (this folder) every minute, which runs `smart-music-deploy`
+  (`deploy/deploy.sh`) whenever main has moved on GitHub. Log: `/var/log/smart-music-deploy.log`.
+- **xray refresh**: `xray-refresh` (cron, 04:15) speed-tests every link in `/root/v2ray.txt` (vless, vmess,
+  trojan, shadowsocks) and keeps xray on the ten fastest.
