@@ -1,4 +1,4 @@
-# Every push to main goes live: the server pulls main from GitHub and rebuilds (deploy/deploy.sh).
+# Every push to main goes live on the Iran server (87.248.152.85): it pulls main from GitHub and rebuilds (deploy/deploy.sh).
 # The DEPLOY_SSH_KEY secret is a key the server only accepts for running that deploy script.
 name: Deploy
 
@@ -22,5 +22,5 @@ jobs:
         run: |
           mkdir -p ~/.ssh
           printf '%s\n' "$DEPLOY_SSH_KEY" > ~/.ssh/deploy && chmod 600 ~/.ssh/deploy
-          echo '[141.11.32.62]:9011 ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIH7f0zA1EG6DF059PqicSWjNTfAPtMe9QwzRaV9O+shX' > ~/.ssh/known_hosts
-          ssh -i ~/.ssh/deploy -p 9011 root@141.11.32.62
+          echo '[87.248.152.85]:9011 ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAABgQCn63utWzZyI0HqflPVpPOnGV1eFl67lHP05oqv2u2JEp4M1rYYcX7MxLq21i5zJ01CACtgEugEh08iwnWBI3oEjVhTr7DfB+OYlzl1UHluIILR+OiLlPUTq0x2blgcN1yxq79bod5OrimZynVFruc/xV9XPFxwx2rEQv2JXBlctPrUtRpMSfRF1XO30prMEsjwj/NzdJq49r+e6kwUf8orxNw/G4tj1fz1uZd9ki8PN+jQM0xdLJPR/Xr9do49tctfXYRuhzM8eAFH5FbtltERRdeSLIxoEa7lWmRoA2ZfIHGjuAEWz1Rhx+ZPawS/wJkWOmYIp9uwB/iuEXUGQf61Q4FdZKhKhB42AQmMiLOnx4OZO3bmtSLgp5ChT5yDMtwnBqy6RFbCNFyI6qGk493JM7eB0X+BfJS1Tot93n6l8n98zgGhLNzG08v1omzHbLx0YKzSmuSJRQnPYUOIp+NUXKQmXiuWsdQnnSn5uWz3mP3hhT4LV6l+JnWqjU7Nq7U=' > ~/.ssh/known_hosts
+          ssh -i ~/.ssh/deploy -p 9011 root@87.248.152.85
