@@ -1,0 +1,15 @@
+#!/bin/sh
+# Every minute (cron): deploy main when it has moved on GitHub.
+# GitHub Actions can't deploy to this server: Iran's filtering stalls SSH handshakes from abroad. The server
+# itself reaches GitHub fine, so it pulls instead. Installed as /usr/local/bin/smart-music-autodeploy.
+# A failed deploy is not retried every minute: deploy.sh writes REVISION before it builds.
+exec 8>/var/lock/smart-music-autodeploy.lock
+flock -n 8 || exit 0 # a deploy is already running
+
+head=$(git -C /opt/smart-music-src ls-remote --quiet origin refs/heads/main 2>/dev/null | cut -f1)
+deployed=$(cat /opt/smart-music/REVISION 2>/dev/null) # a short hash
+[ -n "$head" ] || exit 0
+case "$head" in "${deployed:-none}"*) exit 0 ;; esac
+
+echo "$(date '+%F %T') main is at $head"
+/usr/local/bin/smart-music-deploy
