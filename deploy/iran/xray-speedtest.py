@@ -1,35 +1,58 @@
 #!/usr/bin/env python3
-"""Speed-test every outbound of an xray config: one xray per outbound on its own socks port, then a real
-download through each. Prints the fastest. Usage: xray-speedtest.py CONFIG URL [PARALLEL]"""
-import json, subprocess, sys, tempfile, time, os
+"""Speed-test every outbound of an xray config. One xray process gives each outbound its own socks port; a quick
+connection check drops the dead ones, then a real download goes through each live one.
+Writes /opt/xray/speeds.json (tag, address, speed in bytes/s) and prints the fastest.
+Usage: xray-speedtest.py CONFIG URL [PARALLEL]"""
+import json, os, subprocess, sys, tempfile, time
 from concurrent.futures import ThreadPoolExecutor
 
 config_path, url = sys.argv[1], sys.argv[2]
-parallel = int(sys.argv[3]) if len(sys.argv) > 3 else 12
-outbounds = [o for o in json.load(open(config_path))['outbounds'] if o['protocol'] == 'vless']
+parallel = int(sys.argv[3]) if len(sys.argv) > 3 else 6
+outbounds = [o for o in json.load(open(config_path))['outbounds'] if o['tag'].startswith('n')]
+BASE = 20000
 
-def test(i_o):
-    i, o = i_o
-    port = 21000 + i
-    cfg = {'log': {'loglevel': 'none'}, 'inbounds': [{'listen': '127.0.0.1', 'port': port, 'protocol': 'socks'}], 'outbounds': [o]}
-    with tempfile.NamedTemporaryFile('w', suffix='.json', delete=False) as f:
-        json.dump(cfg, f)
-    proc = subprocess.Popen(['/opt/xray/xray', 'run', '-c', f.name], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    time.sleep(1.5)
+cfg = {
+    'log': {'loglevel': 'none'},
+    'inbounds': [{'tag': f'i{i}', 'listen': '127.0.0.1', 'port': BASE + i, 'protocol': 'socks'} for i in range(len(outbounds))],
+    'outbounds': outbounds,
+    'routing': {'rules': [{'type': 'field', 'inboundTag': [f'i{i}'], 'outboundTag': o['tag']} for i, o in enumerate(outbounds)]},
+}
+with tempfile.NamedTemporaryFile('w', suffix='.json', delete=False) as f:
+    json.dump(cfg, f)
+proc = subprocess.Popen(['/opt/xray/xray', 'run', '-c', f.name], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+time.sleep(3 + len(outbounds) / 500)
+
+
+def curl(i, target, seconds):
     try:
-        out = subprocess.run(['curl', '-s', '-o', '/dev/null', '--max-time', '15', '-w', '%{speed_download} %{size_download}',
-                              '-x', f'socks5h://127.0.0.1:{port}', url], capture_output=True, text=True).stdout.split()
-        speed, size = float(out[0]), int(out[1])
+        out = subprocess.run(['curl', '-sL', '-o', '/dev/null', '--max-time', str(seconds), '-w', '%{http_code} %{speed_download} %{size_download}',
+                              '-x', f'socks5h://127.0.0.1:{BASE + i}', target], capture_output=True, text=True).stdout.split()
+        return int(out[0]), float(out[1]), int(out[2])
     except Exception:
-        speed, size = 0.0, 0
+        return 0, 0.0, 0
+
+
+def address(o):
+    s = o['settings']
+    return (s.get('vnext') or s.get('servers'))[0]['address']
+
+
+try:
+    # 1. Which ones connect at all (most public links are dead).
+    with ThreadPoolExecutor(48) as pool:
+        alive = [i for i, r in zip(range(len(outbounds)), pool.map(lambda i: curl(i, 'https://www.gstatic.com/generate_204', 8), range(len(outbounds)))) if r[0] == 204]
+    print(f'{len(alive)} of {len(outbounds)} servers connect')
+    # 2. How much the live ones carry.
+    speeds = {}
+    with ThreadPoolExecutor(parallel) as pool:
+        for i, (code, speed, size) in zip(alive, pool.map(lambda i: curl(i, url, 15), alive)):
+            speeds[i] = speed if size > 0 else 0.0
+finally:
     proc.kill()
     os.unlink(f.name)
-    return speed, size, o['tag'], o['settings']['vnext'][0]['address']
 
-with ThreadPoolExecutor(parallel) as pool:
-    results = sorted(pool.map(test, enumerate(outbounds)), reverse=True)
-ok = [r for r in results if r[1] > 0]
-print(f'{len(ok)} of {len(results)} servers answered')
-for speed, size, tag, addr in results[:15]:
-    print(f'{tag:5} {addr:28} {speed/1024:8.1f} KB/s  {size} B')
-json.dump([{'tag': t, 'address': a, 'speed': s} for s, z, t, a in results], open('/opt/xray/speeds.json', 'w'))
+results = sorted(({'tag': o['tag'], 'address': address(o), 'protocol': o['protocol'], 'speed': speeds.get(i, 0.0)}
+                  for i, o in enumerate(outbounds)), key=lambda x: -x['speed'])
+for r in results[:15]:
+    print(f"{r['tag']:12} {r['protocol']:12} {r['address'][:30]:30} {r['speed'] / 1024:8.1f} KB/s")
+json.dump(results, open('/opt/xray/speeds.json', 'w'))
