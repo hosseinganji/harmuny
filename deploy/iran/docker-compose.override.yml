@@ -7,6 +7,13 @@ x-proxy: &proxy
 services:
   app:
     <<: *proxy
+    # Debian, Composer and npm downloads crawl from Iran (~30 kB/s); through xray they are ~25x faster.
+    # Only the image build uses this (172.17.0.1 is the host, where xray listens).
+    build:
+      context: .
+      args:
+        http_proxy: http://172.17.0.1:10809
+        https_proxy: http://172.17.0.1:10809
   worker:
     <<: *proxy
   covers:

@@ -25,7 +25,8 @@ echo "$rev" > "$APP/REVISION"
 cd "$APP"
 docker compose build app
 docker compose up -d --remove-orphans
-docker builder prune -af >/dev/null
+# Keep some build cache: without it every deploy compiles the PHP extensions again (minutes).
+docker builder prune -af --reserved-space 3GB >/dev/null
 docker image prune -f >/dev/null
 
 # Wait for the first domain in DOMAIN to answer.

@@ -52,6 +52,17 @@ class ArtistsTest extends TestCase
         $this->assertSame(['Armin Zarei'], DB::table('track_artists')->distinct()->pluck('artist')->all());
     }
 
+    public function test_a_known_name_said_twice_is_that_artist(): void
+    {
+        $this->track('Bomrani', 'One');
+        $this->track('Bomrani', 'Two');
+        $this->track('Duran Duran', 'Ordinary World');
+
+        app(\App\Services\ArtistIndex::class)->forget();
+        $this->assertSame('Bomrani', $this->track('Bomrani Bomrani | موزیکدل', 'Az Pisham Naro')->artist);
+        $this->assertSame('Duran Duran', $this->track('Duran Duran', 'Rio')->artist);
+    }
+
     public function test_admins_merge_artists_and_later_songs_follow(): void
     {
         [$admin, $fan] = [User::factory()->create(['role' => User::ROLE_ADMIN]), User::factory()->create()];
