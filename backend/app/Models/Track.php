@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Services\ArtistIndex;
 use App\Support\TextNormalizer;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
@@ -35,16 +36,35 @@ class Track extends Model
             'posted_at' => 'datetime',
             'cached_at' => 'datetime',
             'cache_used_at' => 'datetime',
+            'artists' => 'array',
         ];
     }
+
+    /** While true, saving leaves title and artists as set (the clean-up command sets them itself). */
+    public static bool $keepMetadata = false;
 
     protected static function booted(): void
     {
         static::saving(function (Track $track) {
+            // New title or artist from a post, a file's tags or an admin: keep what was said, store it clean.
+            if (! self::$keepMetadata && (! $track->exists || $track->isDirty(['title', 'artist']))) {
+                if (! $track->metadata_locked) {
+                    // Recorded together: an empty raw_artist next to a raw_title is a post without an artist.
+                    $recorded = $track->exists && $track->getOriginal('raw_title') !== null;
+                    $track->raw_title = $track->isDirty('title') || ! $recorded ? $track->title : $track->raw_title;
+                    $track->raw_artist = $track->isDirty('artist') || ! $recorded ? $track->artist : $track->raw_artist;
+                }
+                app(ArtistIndex::class)->apply($track);
+            }
             $track->search_text = TextNormalizer::normalize(implode(' ', array_filter([
                 $track->title, $track->artist, $track->album, $track->genre, $track->file_name, $track->caption,
             ])));
             $track->match_key = self::matchKey($track->artist, $track->title);
+        });
+        static::saved(function (Track $track) {
+            if ($track->wasRecentlyCreated || $track->wasChanged('artists')) {
+                app(ArtistIndex::class)->sync($track);
+            }
         });
         // Someone may have asked for this song.
         static::created(fn (Track $track) => \App\Services\SongRequests::fulfil($track));
@@ -71,9 +91,14 @@ class Track extends Model
         return mb_substr($artist.'|'.$title, 0, 191);
     }
 
-    /** The same song already in the library (hidden ones too: a song an admin hid stays out). */
+    /**
+     * The same song already in the library (hidden ones too: a song an admin hid stays out). Takes a post's
+     * artist and title as they came, and compares them cleaned, the way the library stores them.
+     */
     public static function findDuplicate(?string $artist, string $title, int $duration = 0): ?self
     {
+        [$artist, $title] = app(ArtistIndex::class)->displayPair($artist, $title);
+
         return self::withTrashed()
             ->where('match_key', self::matchKey($artist, $title))
             ->get()
@@ -92,6 +117,24 @@ class Track extends Model
         }
 
         return null;
+    }
+
+    /** @return list<string> every artist of the song, main ones first */
+    public function artistNames(): array
+    {
+        return $this->artists ?: ($this->artist ? [$this->artist] : []);
+    }
+
+    /** The first-named artist. */
+    public function mainArtist(): ?string
+    {
+        return $this->artistNames()[0] ?? null;
+    }
+
+    /** Songs by any of these artists, featured ones too. */
+    public function scopeByArtist(Builder $query, string|array $names): Builder
+    {
+        return $query->whereIn($query->qualifyColumn('id'), fn ($q) => $q->select('track_id')->from('track_artists')->whereIn('artist', (array) $names));
     }
 
     public function addedBy(): BelongsTo

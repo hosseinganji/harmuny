@@ -31,8 +31,8 @@ class RadioService
     {
         $since = now()->subDays(self::HISTORY_DAYS);
         $listeners = Play::query()
-            ->join('tracks', 'tracks.id', '=', 'plays.track_id')
-            ->where('tracks.artist', $artist)
+            ->join('track_artists', 'track_artists.track_id', '=', 'plays.track_id')
+            ->where('track_artists.artist', $artist)
             ->where('plays.played_at', '>=', $since)
             ->distinct()
             ->pluck('plays.user_id');
@@ -41,15 +41,14 @@ class RadioService
         }
 
         $counts = Play::query()
-            ->join('tracks', 'tracks.id', '=', 'plays.track_id')
+            ->join('track_artists', 'track_artists.track_id', '=', 'plays.track_id')
             ->whereIn('plays.user_id', $listeners)
             ->where('plays.played_at', '>=', $since)
-            ->whereNotNull('tracks.artist')
-            ->where('tracks.artist', '!=', $artist)
-            ->groupBy('tracks.artist')
+            ->where('track_artists.artist', '!=', $artist)
+            ->groupBy('track_artists.artist')
             ->orderByDesc(DB::raw('COUNT(DISTINCT plays.user_id) * 10 + COUNT(*)'))
             ->limit($limit)
-            ->selectRaw('tracks.artist as artist, COUNT(DISTINCT plays.user_id) * 10 + COUNT(*) as weight')
+            ->selectRaw('track_artists.artist as artist, COUNT(DISTINCT plays.user_id) * 10 + COUNT(*) as weight')
             ->pluck('weight', 'artist');
 
         $max = max(1, (int) $counts->max());
@@ -65,15 +64,14 @@ class RadioService
      */
     public function radio(?Track $seed, ?string $artist, array $exclude = [], int $limit = 30): Collection
     {
-        $artist ??= $seed?->artist;
-        $genre = $seed?->genre ?? ($artist ? Track::query()->where('artist', $artist)->whereNotNull('genre')->value('genre') : null);
+        $artist ??= $seed?->mainArtist();
+        $genre = $seed?->genre ?? ($artist ? Track::query()->byArtist($artist)->whereNotNull('genre')->value('genre') : null);
         $related = $artist ? $this->relatedArtists($artist) : collect();
 
         $candidates = Track::query()
             ->whereNotIn('id', array_merge($exclude, $seed ? [$seed->id] : []))
             ->where(fn ($q) => $q
-                ->when($artist, fn ($q) => $q->orWhere('artist', $artist))
-                ->when($related->isNotEmpty(), fn ($q) => $q->orWhereIn('artist', $related->keys()))
+                ->when($artist || $related->isNotEmpty(), fn ($q) => $q->orWhereIn('id', fn ($s) => $s->select('track_id')->from('track_artists')->whereIn('artist', $related->keys()->push($artist)->filter()->all())))
                 ->when($genre, fn ($q) => $q->orWhere('genre', $genre))
                 ->orWhere('play_count', '>', 0))
             ->get();
@@ -89,10 +87,10 @@ class RadioService
         $maxPlays = max(1, (int) $candidates->max('play_count'));
         $scored = $candidates->map(function (Track $t) use ($artist, $related, $genre, $maxPlays) {
             $score = 0.0;
-            if ($artist && $t->artist === $artist) {
+            if ($artist && in_array($artist, $t->artistNames(), true)) {
                 $score += 2.5;
             }
-            $score += 3.0 * ($related[$t->artist] ?? 0);
+            $score += 3.0 * collect($t->artistNames())->map(fn ($a) => $related[$a] ?? 0)->max();
             if ($genre && $t->genre === $genre) {
                 $score += 1.2;
             }
@@ -119,12 +117,11 @@ class RadioService
         $seed = fn (int $step) => ($day + $step * 7919) % 2147483647;
 
         $top = Play::query()
-            ->join('tracks', 'tracks.id', '=', 'plays.track_id')
+            ->join('track_artists', 'track_artists.track_id', '=', 'plays.track_id')
             ->where('plays.user_id', $user->id)
             ->where('plays.played_at', '>=', now()->subDays(30))
-            ->whereNotNull('tracks.artist')
-            ->groupBy('tracks.artist')
-            ->selectRaw('tracks.artist as artist, COUNT(*) as c')
+            ->groupBy('track_artists.artist')
+            ->selectRaw('track_artists.artist as artist, COUNT(*) as c')
             ->orderByDesc('c')
             ->orderBy('artist')
             ->limit(6)
@@ -147,8 +144,8 @@ class RadioService
         $everPlayed = Play::query()->where('user_id', $user->id)->distinct()->pluck('track_id');
 
         $pick = fn ($query, int $step, float $share) => $this->shuffled($query->orderBy('id')->get(), $seed($step))->take((int) round($limit * $share));
-        $favourites = $pick(Track::query()->whereIn('artist', $top->keys())->whereNotIn('id', $playedRecently), 2, 0.5);
-        $similar = $pick(Track::query()->whereIn('artist', $related->keys())->whereNotIn('id', $playedRecently), 3, 0.3);
+        $favourites = $pick(Track::query()->byArtist($top->keys()->all())->whereNotIn('id', $playedRecently), 2, 0.5);
+        $similar = $pick(Track::query()->byArtist($related->keys()->all())->whereNotIn('id', $playedRecently), 3, 0.3);
         $discover = $pick(Track::query()->whereNotIn('id', $everPlayed)->orderByDesc('play_count')->limit($limit), 4, 0.2);
 
         $mix = $favourites->merge($similar)->merge($discover)->unique('id');
@@ -170,31 +167,107 @@ class RadioService
      */
     public function forYou(User $user, array $exclude = [], int $limit = 20): Collection
     {
-        $likedArtists = Track::query()
-            ->join('track_likes', 'track_likes.track_id', '=', 'tracks.id')
+        $taste = $this->taste($user);
+        if ($taste->isEmpty()) {
+            // Nothing to go on yet: what is popular (any song, on a library nobody has played yet).
+            return Track::query()->whereNotIn('id', $exclude)->orderByDesc('play_count')->limit($limit * 3)->get()->shuffle()->take($limit)->values();
+        }
+
+        $recent = Play::query()->where('user_id', $user->id)->where('played_at', '>=', now()->subDays(3))->pluck('track_id')->all();
+        $scored = Track::query()
+            ->byArtist($taste->keys()->all())
+            ->whereNotIn('id', array_merge($exclude, $recent))
+            ->get()
+            ->map(fn (Track $t) => ['track' => $t, 'score' => 2 * $this->tasteOf($t, $taste) + mt_rand() / mt_getrandmax()])
+            ->sortByDesc('score')
+            ->pluck('track');
+
+        return $this->spreadArtists($scored)->take($limit)->values();
+    }
+
+    /**
+     * Discover Mix: songs this member has never played (or only once) that fit their taste: by the artists
+     * they like and play, and by artists the same listeners play, plus some of what others love. The same all
+     * day, new tomorrow.
+     *
+     * @return Collection<int, Track>
+     */
+    public function discoverMix(User $user, int $limit = 30): Collection
+    {
+        $day = crc32('discover|'.$user->id.'|'.now()->toDateString());
+        $random = new Randomizer(new Mt19937($day % 2147483647));
+
+        $plays = Play::query()->where('user_id', $user->id)->groupBy('track_id')->selectRaw('track_id, COUNT(*) as c')->pluck('c', 'track_id');
+        $liked = DB::table('track_likes')->where('user_id', $user->id)->pluck('track_id')->flip();
+        $heard = $plays->filter(fn ($c) => $c > 1)->keys()->merge($liked->keys())->unique()->all();
+
+        $taste = $this->taste($user);
+        $candidates = Track::query()
+            ->whereNotIn('id', $heard)
+            ->when($taste->isNotEmpty(), fn ($q) => $q->where(fn ($q) => $q
+                ->whereIn('id', fn ($s) => $s->select('track_id')->from('track_artists')->whereIn('artist', $taste->keys()->all()))
+                ->orWhere('play_count', '>', 0)))
+            ->orderBy('id')
+            ->get();
+        if ($candidates->count() < $limit) {
+            $candidates = $candidates->merge(Track::query()->whereNotIn('id', array_merge($heard, $candidates->pluck('id')->all()))->orderBy('id')->get());
+        }
+
+        $maxPlays = max(1, (int) $candidates->max('play_count'));
+        $scored = $candidates->map(function (Track $t) use ($taste, $plays, $maxPlays, $random) {
+            $score = 3.0 * $this->tasteOf($t, $taste)
+                + 0.8 * log(1 + $t->play_count) / log(1 + $maxPlays)
+                // Never heard beats heard once.
+                + (isset($plays[$t->id]) ? 0 : 0.6)
+                + $random->getInt(0, 14000) / 10000;
+
+            return ['track' => $t, 'score' => $score];
+        })->sortByDesc('score')->pluck('track');
+
+        // At most three songs per artist, so the mix travels.
+        $perArtist = [];
+        $picked = $scored->filter(function (Track $t) use (&$perArtist) {
+            $a = $t->mainArtist() ?? '';
+
+            return ($perArtist[$a] = ($perArtist[$a] ?? 0) + 1) <= 3;
+        });
+
+        return $this->spreadArtists($picked->take($limit))->values();
+    }
+
+    /**
+     * What this member likes, by artist, 0–1: artists of their liked songs count double, artists they played
+     * in the last 90 days count once, and artists related to the top three come in at 60%.
+     *
+     * @return Collection<string, float>
+     */
+    public function taste(User $user): Collection
+    {
+        $likedArtists = DB::table('track_likes')
+            ->join('track_artists', 'track_artists.track_id', '=', 'track_likes.track_id')
             ->where('track_likes.user_id', $user->id)
-            ->whereNotNull('tracks.artist')
-            ->groupBy('tracks.artist')
-            ->selectRaw('tracks.artist as artist, COUNT(*) as c')
+            ->groupBy('track_artists.artist')
+            ->selectRaw('track_artists.artist as artist, COUNT(*) as c')
             ->pluck('c', 'artist');
         $playedArtists = Play::query()
-            ->join('tracks', 'tracks.id', '=', 'plays.track_id')
+            ->join('track_artists', 'track_artists.track_id', '=', 'plays.track_id')
             ->where('plays.user_id', $user->id)
             ->where('plays.played_at', '>=', now()->subDays(90))
-            ->whereNotNull('tracks.artist')
-            ->groupBy('tracks.artist')
-            ->selectRaw('tracks.artist as artist, COUNT(*) as c')
+            ->groupBy('track_artists.artist')
+            ->selectRaw('track_artists.artist as artist, COUNT(*) as c')
             ->orderByDesc('c')
             ->limit(15)
             ->pluck('c', 'artist');
 
-        // Taste: liked artists count double; then a share for artists related to the top ones.
         $taste = collect();
         foreach ($likedArtists as $artist => $n) {
             $taste[$artist] = ($taste[$artist] ?? 0) + 2 * $n;
         }
         foreach ($playedArtists as $artist => $n) {
             $taste[$artist] = ($taste[$artist] ?? 0) + $n;
+        }
+        if ($taste->isEmpty()) {
+            return $taste;
         }
         $max = max(1, (float) $taste->max());
         $taste = $taste->map(fn ($w) => $w / $max)->sortDesc();
@@ -203,21 +276,14 @@ class RadioService
                 $taste[$related] = max($taste[$related] ?? 0, 0.6 * $w);
             }
         }
-        if ($taste->isEmpty()) {
-            // Nothing to go on yet: what is popular (any song, on a library nobody has played yet).
-            return Track::query()->whereNotIn('id', $exclude)->orderByDesc('play_count')->limit($limit * 3)->get()->shuffle()->take($limit)->values();
-        }
 
-        $recent = Play::query()->where('user_id', $user->id)->where('played_at', '>=', now()->subDays(3))->pluck('track_id')->all();
-        $scored = Track::query()
-            ->whereIn('artist', $taste->keys())
-            ->whereNotIn('id', array_merge($exclude, $recent))
-            ->get()
-            ->map(fn (Track $t) => ['track' => $t, 'score' => 2 * ($taste[$t->artist] ?? 0) + mt_rand() / mt_getrandmax()])
-            ->sortByDesc('score')
-            ->pluck('track');
+        return $taste;
+    }
 
-        return $this->spreadArtists($scored)->take($limit)->values();
+    /** How well a song fits a taste: its best-liked artist. */
+    private function tasteOf(Track $track, Collection $taste): float
+    {
+        return (float) collect($track->artistNames())->map(fn ($a) => $taste[$a] ?? 0)->max();
     }
 
     /**
@@ -258,11 +324,11 @@ class RadioService
         $pending = $tracks->values()->all();
         $out = [];
         while ($pending) {
-            $streak = count($out) >= 2 && $out[count($out) - 1]->artist === $out[count($out) - 2]->artist ? $out[count($out) - 1]->artist : null;
+            $streak = count($out) >= 2 && $out[count($out) - 1]->mainArtist() === $out[count($out) - 2]->mainArtist() ? $out[count($out) - 1]->mainArtist() : null;
             $pick = 0;
             if ($streak !== null) {
                 foreach ($pending as $i => $t) {
-                    if ($t->artist !== $streak) {
+                    if ($t->mainArtist() !== $streak) {
                         $pick = $i;
                         break;
                     }

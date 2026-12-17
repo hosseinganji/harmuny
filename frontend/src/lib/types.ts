@@ -2,6 +2,8 @@ export interface ApiTrack {
   id: number
   title: string
   artist: string | null
+  /** Each artist on its own, featured ones too ("Vinak, Chvrsi" → ["Vinak", "Chvrsi"]). */
+  artists?: string[] | null
   album: string | null
   genre: string | null
   year: number | null

@@ -43,7 +43,7 @@ class TelegramDiscovery
         $limit = config('music.discovery.artists');
         $names = DB::table('artist_follows')->distinct()->pluck('artist')
             ->merge($this->mostPlayed($limit))
-            ->merge(Track::query()->whereNotNull('artist')->groupBy('artist')->orderByRaw('COUNT(*) DESC')->limit($limit)->pluck('artist'));
+            ->merge(DB::table('track_artists')->groupBy('artist')->orderByRaw('COUNT(*) DESC')->limit($limit)->pluck('artist'));
 
         return $this->split($names, $limit * 2) + $this->split(collect($this->similarArtists()), $limit * 2);
     }
@@ -65,9 +65,9 @@ class TelegramDiscovery
 
     private function mostPlayed(int $limit)
     {
-        return Play::query()->join('tracks', 'tracks.id', '=', 'plays.track_id')
-            ->where('plays.played_at', '>=', now()->subDays(180))->whereNotNull('tracks.artist')
-            ->groupBy('tracks.artist')->orderByRaw('COUNT(*) DESC')->limit($limit)->pluck('tracks.artist');
+        return Play::query()->join('track_artists', 'track_artists.track_id', '=', 'plays.track_id')
+            ->where('plays.played_at', '>=', now()->subDays(180))
+            ->groupBy('track_artists.artist')->orderByRaw('COUNT(*) DESC')->limit($limit)->pluck('track_artists.artist');
     }
 
     /** @return array<string, string> normalized name => name */

@@ -7,6 +7,7 @@ import { useJam } from '@/stores/jam'
 import { useLibrary } from '@/stores/library'
 import { usePlayer } from '@/stores/player'
 import { useUi } from '@/stores/ui'
+import ArtistLinks from './ArtistLinks.vue'
 import PlaybackOptions from './PlaybackOptions.vue'
 import PlayerControls from './PlayerControls.vue'
 import SeekBar from './SeekBar.vue'
@@ -21,9 +22,9 @@ const preview = ref<number | null>(null)
 </script>
 
 <template>
-  <footer v-if="player.track" class="glass relative z-30 hidden h-22 items-center gap-4 border-t border-line px-4 lg:flex">
+  <footer v-if="player.track" class="glass @container relative z-30 hidden h-22 shrink-0 items-center gap-4 border-t border-line px-4 lg:flex">
     <!-- Now playing -->
-    <div class="flex w-[30%] min-w-0 items-center gap-3">
+    <div class="flex min-w-0 flex-1 items-center gap-3 @3xl:w-[30%] @3xl:flex-none">
       <button class="group relative" :aria-label="t('player.expand')" @click="ui.nowPlayingOpen = true">
         <TrackCover :track="player.track" size="md" rounded="rounded-md" class="!size-14 shadow-lg" />
         <span class="absolute inset-0 flex items-center justify-center rounded-md bg-black/50 opacity-0 transition group-hover:opacity-100">
@@ -32,12 +33,7 @@ const preview = ref<number | null>(null)
       </button>
       <div class="min-w-0">
         <div class="truncate font-semibold">{{ player.track.title }}</div>
-        <RouterLink
-          v-if="player.track.artist && player.track.kind === 'remote'"
-          :to="{ name: 'artist', query: { name: player.track.artist } }"
-          class="block truncate text-sm text-muted hover:text-fg hover:underline"
-        >{{ player.track.artist }}</RouterLink>
-        <div v-else class="truncate text-sm text-muted">{{ player.track.artist ?? t('track.unknownArtist') }}</div>
+        <ArtistLinks :track="player.track" class="text-sm text-muted" link-class="hover:text-fg hover:underline" />
       </div>
       <button
         v-if="player.track.kind === 'remote'"
@@ -51,7 +47,7 @@ const preview = ref<number | null>(null)
     </div>
 
     <!-- Transport -->
-    <div class="flex max-w-2xl flex-1 flex-col items-center gap-1">
+    <div class="flex max-w-2xl flex-[1.4] flex-col items-center gap-1">
       <PlayerControls />
       <div dir="ltr" class="flex w-full items-center gap-2 text-xs text-subtle tabular">
         <span class="w-10 text-end">{{ duration(preview !== null ? preview * player.duration : player.currentTime) }}</span>
@@ -68,9 +64,9 @@ const preview = ref<number | null>(null)
     </div>
 
     <!-- Extras -->
-    <div class="flex w-[30%] items-center justify-end gap-1">
-      <PlaybackOptions />
-      <RouterLink to="/jam" class="icon-btn size-9" :class="{ '!bg-accent !text-white': jam.active }" :aria-label="jam.active ? t('jam.open') : t('jam.start')" :title="jam.active ? t('jam.open') : t('jam.start')">
+    <div class="flex shrink-0 items-center justify-end gap-1 @3xl:w-[30%]">
+      <PlaybackOptions class="hidden @2xl:block" />
+      <RouterLink to="/jam" class="icon-btn hidden size-9 @2xl:flex" :class="{ '!bg-accent !text-white': jam.active }" :aria-label="jam.active ? t('jam.open') : t('jam.start')" :title="jam.active ? t('jam.open') : t('jam.start')">
         <UsersRound class="size-4.5" />
       </RouterLink>
       <button class="icon-btn size-9" :class="{ '!text-accent': ui.sidePanel === 'lyrics' }" :aria-label="t('player.lyrics')" @click="ui.toggleSidePanel('lyrics')">
@@ -79,7 +75,7 @@ const preview = ref<number | null>(null)
       <button class="icon-btn size-9" :class="{ '!text-accent': ui.sidePanel === 'queue' }" :aria-label="t('player.queue')" @click="ui.toggleSidePanel('queue')">
         <ListMusic class="size-4.5" />
       </button>
-      <VolumeControl />
+      <div class="hidden @3xl:block"><VolumeControl /></div>
       <button class="icon-btn size-9 xl:hidden" :aria-label="t('player.expand')" @click="ui.nowPlayingOpen = true">
         <MonitorSpeaker class="size-4.5" />
       </button>

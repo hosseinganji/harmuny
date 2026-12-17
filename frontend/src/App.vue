@@ -7,6 +7,7 @@ import { useRegisterSW } from 'virtual:pwa-register/vue'
 import AddToPlaylistDialog from '@/components/AddToPlaylistDialog.vue'
 import AppSidebar from '@/components/AppSidebar.vue'
 import BottomNav from '@/components/BottomNav.vue'
+import DesktopHeader from '@/components/DesktopHeader.vue'
 import EditTrackDialog from '@/components/EditTrackDialog.vue'
 import JamReactions from '@/components/JamReactions.vue'
 import TrackInfoDialog from '@/components/TrackInfoDialog.vue'
@@ -19,6 +20,7 @@ import PlayerBar from '@/components/PlayerBar.vue'
 import SidePanel from '@/components/SidePanel.vue'
 import Toasts from '@/components/Toasts.vue'
 import TrackMenu from '@/components/TrackMenu.vue'
+import UpdatePrompt from '@/components/UpdatePrompt.vue'
 import { setUnauthorizedHandler } from '@/lib/api'
 import { isNative } from '@/lib/config'
 import { setPlayerArtwork } from '@/lib/dynamicColor'
@@ -135,17 +137,21 @@ function pageKey(r: RouteLocationNormalizedLoaded) {
       <MobileTopBar v-if="route.name === 'home'" :safe="online" />
       <div class="flex min-h-0 flex-1">
         <AppSidebar @new-playlist="newPlaylist = true" />
-        <main data-scroll class="relative min-w-0 flex-1 overflow-y-auto overflow-x-hidden lg:card lg:my-2" :class="online ? (route.name === 'home' ? 'lg:pt-safe' : 'pt-safe') : ''">
-          <RouterView v-slot="{ Component, route: r }">
-            <!-- Views have several root nodes; a single keyed wrapper keeps the swap reliable. -->
-            <!-- Search keeps its query in the URL; remounting on every keystroke would close the keyboard. -->
-            <div :key="pageKey(r)"><component :is="Component" /></div>
-          </RouterView>
-          <div class="h-40 lg:h-8" />
-        </main>
+        <!-- The middle column. On computers it is a card holding the header, the page and the player bar. -->
+        <div class="relative flex min-w-0 flex-1 flex-col overflow-hidden lg:card lg:my-2" :class="{ 'lg:pt-safe': online }">
+          <DesktopHeader />
+          <main data-scroll class="relative min-w-0 flex-1 overflow-y-auto overflow-x-hidden" :class="online && route.name !== 'home' ? 'pt-safe lg:pt-0' : ''">
+            <RouterView v-slot="{ Component, route: r }">
+              <!-- Views have several root nodes; a single keyed wrapper keeps the swap reliable. -->
+              <!-- Search keeps its query in the URL; remounting on every keystroke would close the keyboard. -->
+              <div :key="pageKey(r)"><component :is="Component" /></div>
+            </RouterView>
+            <div class="h-40 lg:h-8" />
+          </main>
+          <PlayerBar />
+        </div>
         <SidePanel />
       </div>
-      <PlayerBar />
       <div class="pointer-events-none absolute inset-x-0 bottom-0 z-40 px-3 pb-float lg:hidden">
         <!-- Content fades out under the floating glass bars, like iOS scroll edges. -->
         <div class="absolute inset-x-0 bottom-0 -z-10 h-36 bg-gradient-to-t from-bg via-bg/75 to-transparent" />
@@ -161,6 +167,7 @@ function pageKey(r: RouteLocationNormalizedLoaded) {
     <NewPlaylistDialog :open="newPlaylist" @close="newPlaylist = false" />
     <JamReactions />
     <TrackInfoDialog />
+    <UpdatePrompt />
   </template>
   <RouterView v-else />
   <Toasts />

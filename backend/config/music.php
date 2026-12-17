@@ -42,6 +42,11 @@ return [
     'upload_max_mb' => (int) env('MUSIC_UPLOAD_MAX_MB', 200),
 
     // Bot API mode: sync through a bot that is an admin of the channel (no my.telegram.org keys needed).
+    // Android app releases: GitHub repository whose latest release carries harmony.apk.
+    'android' => [
+        'repo' => env('ANDROID_RELEASES_REPO', 'hosseinganji/harmuny'),
+    ],
+
     'bot' => [
         'api_url' => env('TELEGRAM_BOT_API_URL', 'https://api.telegram.org'),
         // The public Bot API refuses downloads above 20 MB; a local Bot API server (docker compose

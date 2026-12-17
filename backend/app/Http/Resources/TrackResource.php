@@ -33,6 +33,8 @@ class TrackResource extends JsonResource
             'id' => $this->id,
             'title' => $this->title,
             'artist' => $this->artist,
+            // Each artist on its own ("Vinak, Chvrsi" → ["Vinak", "Chvrsi"]), featured ones last.
+            'artists' => $this->artistNames(),
             'album' => $this->album,
             'genre' => $this->genre,
             'year' => $this->year,

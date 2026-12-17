@@ -111,10 +111,9 @@ class ProfileController extends Controller
         $base = Play::query()->where('user_id', $userId)->where('played_at', '>=', $since);
 
         $topArtists = (clone $base)
-            ->join('tracks', 'tracks.id', '=', 'plays.track_id')
-            ->whereNotNull('tracks.artist')
-            ->select('tracks.artist', DB::raw('count(*) as plays'))
-            ->groupBy('tracks.artist')
+            ->join('track_artists', 'track_artists.track_id', '=', 'plays.track_id')
+            ->select('track_artists.artist', DB::raw('count(*) as plays'))
+            ->groupBy('track_artists.artist')
             ->orderByDesc('plays')
             ->limit(10)
             ->get();

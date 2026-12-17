@@ -1,11 +1,10 @@
 <script setup lang="ts">
-import { BarChart3, Download, HardDrive, Heart, History, Home, Library, ListMusic, Plus, Search, Settings, Shield, UsersRound } from 'lucide-vue-next'
+import { BarChart3, Download, HardDrive, Heart, History, Home, Library, ListMusic, Plus, Settings, Shield, UsersRound } from 'lucide-vue-next'
 import { computed } from 'vue'
 import { useRoute } from 'vue-router'
 import { t } from '@/lib/i18n'
 import { useAuth } from '@/stores/auth'
 import { usePlaylists } from '@/stores/playlists'
-import Avatar from './Avatar.vue'
 import CoverMosaic from './CoverMosaic.vue'
 
 const emit = defineEmits<{ newPlaylist: [] }>()
@@ -15,7 +14,6 @@ const route = useRoute()
 
 const nav = computed(() => [
   { to: '/', icon: Home, label: t('nav.home'), exact: true },
-  { to: '/search', icon: Search, label: t('nav.search') },
   { to: '/library', icon: Library, label: t('nav.library') },
   { to: '/jam', icon: UsersRound, label: t('jam.title') },
 ])
@@ -103,13 +101,5 @@ function active(to: string, exact = false) {
         <p v-if="!playlists.mine.length" class="px-3 py-4 text-sm text-subtle">{{ t('playlist.noneYet') }}</p>
       </div>
     </div>
-
-    <RouterLink to="/profile" class="card flex items-center gap-3 p-3 transition hover:bg-surface-2">
-      <Avatar :name="auth.user?.name" :src="auth.user?.avatar_url" />
-      <div class="min-w-0">
-        <div class="truncate text-sm font-semibold">{{ auth.user?.name }}</div>
-        <div class="truncate text-xs text-subtle" dir="ltr">@{{ auth.user?.username }}</div>
-      </div>
-    </RouterLink>
   </aside>
 </template>

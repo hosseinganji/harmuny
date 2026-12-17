@@ -22,6 +22,13 @@ Schedule::call(fn () => app(BotUpdates::class)->poll())
 
 Schedule::command('music:prune-cache')->hourly();
 
+// New songs are cleaned as they come; once a day everything is cleaned again, so artists that became known
+// since (and admin merges) reach older songs too.
+// A new Android release: copy its APK here, so the app's update button downloads from this server.
+Schedule::command('app:fetch-android-release')->everyFifteenMinutes()->withoutOverlapping()->runInBackground();
+
+Schedule::command('music:clean-metadata')->dailyAt('03:15')->withoutOverlapping();
+
 // Keep a full copy of the library on this server: every 10 minutes, if Telegram is reachable,
 // queue downloads for songs that are not stored yet.
 Schedule::command('music:prefetch')->everyTenMinutes()->withoutOverlapping();
