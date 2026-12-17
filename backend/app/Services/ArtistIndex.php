@@ -87,6 +87,11 @@ class ArtistIndex
             return $this->aliases()[$key];
         }
         $known = $this->known();
+        // "Bomrani Bomrani": a known one-word name said twice. ("Duran Duran" stays: no "Duran" alone.)
+        if (preg_match('/^(\S+)\s+(\S+)$/u', trim($name), $m) && MusicMetadata::key($m[1]) === MusicMetadata::key($m[2])
+            && ($known[MusicMetadata::key($m[1])]['count'] ?? 0) > ($known[$key]['count'] ?? 0)) {
+            return $this->canonical($m[1]);
+        }
         // "Khalse" → "Sepehr Khalse", when that is the only better-known name ending in it.
         if (! str_contains(trim($name), ' ') && mb_strlen($key) >= 4) {
             $full = $this->byLastWord()[$key] ?? [];
