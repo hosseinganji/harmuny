@@ -53,7 +53,7 @@ class ReportsController extends Controller
             'by_hour' => $this->byHour($start, $end, $offset),
             'by_weekday' => $this->byWeekday($start, $end, $offset),
             'top_tracks' => $this->topTracks($start, $end, $request),
-            'top_artists' => $this->topBy('tracks.artist', $start, $end),
+            'top_artists' => $this->topBy('track_artists.artist', $start, $end),
             'top_genres' => $this->topBy('tracks.genre', $start, $end),
             'top_listeners' => $this->topListeners($start, $end),
             'library' => [
@@ -162,6 +162,8 @@ class ReportsController extends Controller
     {
         return Play::query()
             ->join('tracks', 'tracks.id', '=', 'plays.track_id')
+            // Artists: each artist of a song gets its plays.
+            ->when(str_starts_with($column, 'track_artists.'), fn ($q) => $q->join('track_artists', 'track_artists.track_id', '=', 'plays.track_id'))
             ->whereBetween('plays.played_at', [$from, $to])
             ->whereNotNull($column)
             ->where($column, '!=', '')

@@ -1,9 +1,11 @@
 <script setup lang="ts">
-import { MicVocal, Radio, UserCheck, UserPlus } from 'lucide-vue-next'
+import { Merge, MicVocal, Radio, UserCheck, UserPlus } from 'lucide-vue-next'
 import { computed, onMounted, ref } from 'vue'
+import { useRouter } from 'vue-router'
 import CollectionActions from '@/components/CollectionActions.vue'
 import CollectionHeader from '@/components/CollectionHeader.vue'
 import EmptyState from '@/components/EmptyState.vue'
+import Modal from '@/components/Modal.vue'
 import SortSelect from '@/components/SortSelect.vue'
 import TrackCover from '@/components/TrackCover.vue'
 import TrackList from '@/components/TrackList.vue'
@@ -16,6 +18,7 @@ import { t } from '@/lib/i18n'
 import { startRadio } from '@/lib/radio'
 import { sortTracks, useTrackSort } from '@/lib/sortTracks'
 import type { ApiTrack, RemoteTrack } from '@/lib/types'
+import { useAuth } from '@/stores/auth'
 import { useLibrary } from '@/stores/library'
 import { useUi } from '@/stores/ui'
 
@@ -52,6 +55,30 @@ async function toggleFollow() {
   }
 }
 
+// Admins: file this artist's songs under another name (a misspelling, an uploader's tag), or rename it.
+// Songs that arrive later under this name follow too.
+const auth = useAuth()
+const router = useRouter()
+const mergeOpen = ref(false)
+const mergeInto = ref('')
+const merging = ref(false)
+async function merge() {
+  const into = mergeInto.value.trim()
+  if (!into || into === props.name) return
+  merging.value = true
+  try {
+    const res = await api.post<{ name: string; changed: number }>('/admin/artists/merge', { from: props.name, into })
+    useUi().toast(t('artist.merged', { n: res.changed, name: res.name }), 'success')
+    mergeOpen.value = false
+    await library.sync()
+    router.replace({ name: 'artist', query: { name: res.name } })
+  } catch {
+    useUi().toast(t('toast.offlineAction'), 'error')
+  } finally {
+    merging.value = false
+  }
+}
+
 onMounted(async () => {
   try {
     const res = await cachedGet<{ tracks: ApiTrack[]; following?: boolean; followers?: number }>('/artist', { name: props.name })
@@ -80,7 +107,18 @@ onMounted(async () => {
         <UserCheck v-if="following" class="size-4" /><UserPlus v-else class="size-4" />{{ following ? t('follow.following') : t('follow.follow') }}
       </button>
       <button class="btn-ghost h-10 px-4" @click="startRadio({ artist: name, name })"><Radio class="size-4" />{{ t('radio.artist') }}</button>
+      <button v-if="auth.isAdmin" class="btn-ghost h-10 shrink-0 whitespace-nowrap px-4" @click="mergeInto = name; mergeOpen = true"><Merge class="size-4" />{{ t('artist.merge') }}</button>
     </CollectionActions>
+    <Modal :open="mergeOpen" :title="t('artist.merge')" @close="mergeOpen = false">
+      <form class="space-y-3" @submit.prevent="merge">
+        <p class="text-sm text-muted">{{ t('artist.mergeHint', { name }) }}</p>
+        <input v-model="mergeInto" class="input" dir="auto" list="artist-names" required />
+        <datalist id="artist-names">
+          <option v-for="a in library.artists.slice(0, 500)" :key="a.artist" :value="a.artist" />
+        </datalist>
+        <button class="btn-primary w-full" :disabled="merging || !mergeInto.trim() || mergeInto.trim() === name">{{ t('artist.mergeSave') }}</button>
+      </form>
+    </Modal>
     <div class="flex items-center justify-between gap-3 px-4 pb-2 sm:px-6">
       <h2 class="text-xl font-bold">{{ t('artist.popular') }}</h2>
       <SortSelect v-model="sort" />

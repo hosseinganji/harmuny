@@ -1,6 +1,7 @@
 import { defineStore } from 'pinia'
 import { computed, ref, shallowRef, triggerRef } from 'vue'
 import { api } from '@/lib/api'
+import { artistsOf } from '@/lib/artists'
 import { db, kv } from '@/lib/db'
 import { t } from '@/lib/i18n'
 import { matches, normalize, words } from '@/lib/normalize'
@@ -31,12 +32,13 @@ export const useLibrary = defineStore('library', () => {
   const artists = computed<ArtistSummary[]>(() => {
     const map = new Map<string, ArtistSummary>()
     for (const track of tracks.value.values()) {
-      if (!track.artist) continue
-      const a = map.get(track.artist) ?? { artist: track.artist, tracks_count: 0, plays: 0, cover_track_id: null }
-      a.tracks_count++
-      a.plays! += track.play_count
-      if (track.has_cover && !a.cover_track_id) a.cover_track_id = track.id
-      map.set(track.artist, a)
+      for (const name of artistsOf(track)) {
+        const a = map.get(name) ?? { artist: name, tracks_count: 0, plays: 0, cover_track_id: null }
+        a.tracks_count++
+        a.plays! += track.play_count
+        if (track.has_cover && !a.cover_track_id) a.cover_track_id = track.id
+        map.set(name, a)
+      }
     }
     return [...map.values()].sort((a, b) => b.tracks_count - a.tracks_count)
   })
@@ -206,7 +208,7 @@ export const useLibrary = defineStore('library', () => {
   }
 
   function byArtist(name: string): RemoteTrack[] {
-    return list.value.filter((t) => t.artist === name)
+    return list.value.filter((t) => artistsOf(t).includes(name))
   }
 
   return {

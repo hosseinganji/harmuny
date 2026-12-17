@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Api\Admin\ArtistAdminController;
 use App\Http\Controllers\Api\Admin\ChannelController;
 use App\Http\Controllers\Api\Admin\DiscoveryController;
 use App\Http\Controllers\Api\Admin\UploadController;
@@ -21,6 +22,7 @@ use App\Http\Controllers\Api\PlaylistController;
 use App\Http\Controllers\Api\ProfileController;
 use App\Http\Controllers\Api\PushController;
 use App\Http\Controllers\Api\RadioController;
+use App\Http\Controllers\Api\AppReleaseController;
 use App\Http\Controllers\Api\SearchController;
 use App\Http\Controllers\Api\TrackController;
 use Illuminate\Support\Facades\Route;
@@ -31,6 +33,9 @@ Route::middleware('throttle:20,1')->group(function () {
 });
 
 Route::get('avatars/{user}', [ProfileController::class, 'avatar']);
+// The Android app checks for updates and downloads them here (signed in or not).
+Route::get('app/android', [AppReleaseController::class, 'android']);
+Route::get('app/android/apk', [AppReleaseController::class, 'apk']);
 // Jams line their clocks up with this one; it answers without signing in, to be as quick as possible.
 Route::get('jams/clock', [JamController::class, 'clock']);
 
@@ -69,6 +74,7 @@ Route::middleware(['auth:sanctum', 'active'])->group(function () {
     Route::get('search', SearchController::class);
     Route::get('radio', [RadioController::class, 'radio']);
     Route::get('mixes/daily', [RadioController::class, 'dailyMix']);
+    Route::get('mixes/discover', [RadioController::class, 'discoverMix']);
     Route::get('mixes/release-radar', [RadioController::class, 'releaseRadar']);
     Route::get('follows', [ArtistFollowController::class, 'index']);
     Route::post('follows', [ArtistFollowController::class, 'store']);
@@ -152,6 +158,7 @@ Route::middleware(['auth:sanctum', 'active'])->group(function () {
         Route::post('discovery/run', [DiscoveryController::class, 'run']);
 
         Route::patch('tracks/{track}', [TrackAdminController::class, 'update']);
+        Route::post('artists/merge', [ArtistAdminController::class, 'merge']);
         Route::post('tracks/{track}/cover', [TrackAdminController::class, 'uploadCover']);
         Route::delete('tracks/{track}', [TrackAdminController::class, 'destroy']);
     });

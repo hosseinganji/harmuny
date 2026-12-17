@@ -54,7 +54,20 @@ const fetchPlaylists = useDebounceFn(async (q: string) => {
   }
 }, 300)
 
-const syncUrl = useDebounceFn((q: string) => router.replace({ query: q ? { q } : {} }), 400)
+// What this page last put in the address, so only changes made elsewhere (the header's search box on
+// computers) are read back.
+let synced = query.value
+const syncUrl = useDebounceFn((q: string) => {
+  synced = q
+  router.replace({ query: q ? { q } : {} })
+}, 400)
+watch(() => route.query.q, (q) => {
+  const value = String(q ?? '')
+  if (value !== synced && value !== query.value) {
+    synced = value
+    query.value = value
+  }
+})
 
 watch(query, (q) => {
   fetchPlaylists(q)
@@ -95,8 +108,9 @@ const tabs = computed(() => [
 </script>
 
 <template>
-  <div class="glass sticky top-0 z-20 px-4 pb-3 pt-4 sm:px-6">
-    <div class="relative">
+  <!-- On computers the search box is in the header at the top; only the tabs stay here. -->
+  <div class="glass sticky top-0 z-20 px-4 pb-3 pt-4 sm:px-6 lg:pt-3" :class="{ 'lg:hidden': !(query && hasResults) }">
+    <div class="relative lg:hidden">
       <Search class="pointer-events-none absolute start-4 top-1/2 size-5 -translate-y-1/2 text-muted" />
       <input
         ref="input"
@@ -111,7 +125,7 @@ const tabs = computed(() => [
         <X class="size-5" />
       </button>
     </div>
-    <div v-if="query && hasResults" class="mt-3 flex gap-2 overflow-x-auto scrollbar-none">
+    <div v-if="query && hasResults" class="mt-3 flex gap-2 overflow-x-auto scrollbar-none lg:mt-0">
       <button
         v-for="tb in tabs.filter((x) => x.key === 'all' || ('n' in x && x.n))"
         :key="tb.key"

@@ -14,7 +14,7 @@ class LyricsController extends Controller
 {
     public function track(Track $track, LyricsService $lyrics, TrackCache $cache): JsonResponse
     {
-        $found = $lyrics->find($track->title, $track->artist, $track->album, (int) $track->duration);
+        $found = $lyrics->find($track->title, $track->mainArtist(), $track->album, (int) $track->duration);
         if ($found) {
             return $this->respond($found);
         }

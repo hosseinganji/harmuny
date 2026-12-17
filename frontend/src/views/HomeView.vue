@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ChevronRight, Download, HardDrive, Heart, Play, Radar, RefreshCw, Sparkles } from 'lucide-vue-next'
+import { ChevronRight, Compass, Download, HardDrive, Heart, Play, Radar, RefreshCw, Shuffle, Sparkles } from 'lucide-vue-next'
 import { computed, onMounted, ref } from 'vue'
 import ArtistCard from '@/components/ArtistCard.vue'
 import NewReleases from '@/components/NewReleases.vue'
@@ -64,6 +64,24 @@ const quick = computed(() => [
 const mix = ref<ApiTrack[]>([])
 const mixCovers = computed(() => library.remember(mix.value.filter((x) => x.has_cover).slice(0, 4)))
 
+// Discover Mix: songs this member has not heard (or barely), close to what they do play. New every day.
+const discover = ref<ApiTrack[]>([])
+const discoverCovers = computed(() => library.remember(discover.value.filter((x) => x.has_cover).slice(0, 4)))
+function playDiscover() {
+  if (discover.value.length) player.playTracks(library.remember(discover.value), 0, { shuffle: false, context: { type: 'mix', name: t('mix.discover') } })
+}
+
+// Shuffle: the whole library in random order. The covers change with every visit.
+const shuffleCovers = computed(() => {
+  const withCover = library.list.filter((x) => x.has_cover)
+  const picks: RemoteTrack[] = []
+  for (let i = 0; i < 4 && withCover.length; i++) picks.push(withCover.splice(Math.floor(Math.random() * withCover.length), 1)[0])
+  return picks
+})
+function playShuffle() {
+  if (library.list.length) player.playTracks(library.list, -1, { shuffle: true, context: { type: 'library', name: t('mix.shuffle') } })
+}
+
 // Release Radar: what is new from the artists this member follows, likes or plays.
 const radar = ref<{ data: ApiTrack[]; personal: number } | null>(null)
 const radarCovers = computed(() => library.remember((radar.value?.data ?? []).filter((x) => x.has_cover).slice(0, 4)))
@@ -78,6 +96,9 @@ async function load() {
     .catch(() => {})
   cachedGet<{ data: ApiTrack[] }>('/mixes/daily', undefined, (c) => (mix.value = c.data))
     .then((res) => (mix.value = res.data))
+    .catch(() => {})
+  cachedGet<{ data: ApiTrack[] }>('/mixes/discover', undefined, (c) => (discover.value = c.data))
+    .then((res) => (discover.value = res.data))
     .catch(() => {})
   try {
     home.value = await cachedGet<HomeData>('/home', undefined, (c) => (home.value ??= c))
@@ -104,10 +125,10 @@ onMounted(load)
     <NewReleases />
 
     <div class="mt-6 grid grid-cols-2 gap-2 px-4 sm:gap-3 sm:px-6">
-      <!-- Liked songs gets the full width; the two below share a row. -->
+      <!-- Liked songs gets the full width; the two below share a row. Computers have it in the sidebar. -->
       <RouterLink
         to="/library/liked"
-        class="col-span-2 flex h-[4.5rem] items-center gap-3.5 overflow-hidden rounded-2xl bg-gradient-to-br from-accent to-[color-mix(in_oklab,var(--accent)_55%,#ff4fa3)] px-5 text-white shadow-lg transition active:scale-[0.98]"
+        class="col-span-2 flex lg:hidden h-[4.5rem] items-center gap-3.5 overflow-hidden rounded-2xl bg-gradient-to-br from-accent to-[color-mix(in_oklab,var(--accent)_55%,#ff4fa3)] px-5 text-white shadow-lg transition active:scale-[0.98]"
       >
         <span class="flex size-10 shrink-0 items-center justify-center rounded-full bg-white/20"><Heart class="size-5 fill-current" /></span>
         <span class="min-w-0 flex-1">
@@ -144,6 +165,40 @@ onMounted(load)
           <span class="block truncate text-xs text-muted">{{ t('mix.dailyHint', { n: mix.length }) }}</span>
         </span>
         <span class="flex size-11 shrink-0 items-center justify-center rounded-full bg-accent text-white shadow-lg transition group-active:scale-90"><Play class="size-5 translate-x-px fill-current" /></span>
+      </button>
+
+      <!-- Discover Mix: unheard songs that fit this member's taste. -->
+      <button
+        v-if="discover.length"
+        class="group col-span-2 flex items-center gap-4 overflow-hidden rounded-2xl bg-fg/[0.06] p-3 text-start transition hover:bg-fg/10 active:scale-[0.98]"
+        @click="playDiscover"
+      >
+        <span class="grid size-16 shrink-0 grid-cols-2 overflow-hidden rounded-xl shadow-lg">
+          <TrackCover v-for="tr in discoverCovers" :key="tr.id" :track="tr" size="fill" rounded="rounded-none" />
+        </span>
+        <span class="min-w-0 flex-1">
+          <span class="flex items-center gap-1.5 text-xs font-semibold text-accent"><Compass class="size-3.5" />{{ t('mix.discoverKicker') }}</span>
+          <span class="block truncate text-lg font-black">{{ t('mix.discover') }}</span>
+          <span class="block truncate text-xs text-muted">{{ t('mix.discoverHint', { n: discover.length }) }}</span>
+        </span>
+        <span class="flex size-11 shrink-0 items-center justify-center rounded-full bg-accent text-white shadow-lg transition group-active:scale-90"><Play class="size-5 translate-x-px fill-current" /></span>
+      </button>
+
+      <!-- Shuffle: the whole library, in random order. -->
+      <button
+        v-if="library.list.length"
+        class="group col-span-2 flex items-center gap-4 overflow-hidden rounded-2xl bg-fg/[0.06] p-3 text-start transition hover:bg-fg/10 active:scale-[0.98]"
+        @click="playShuffle"
+      >
+        <span class="grid size-16 shrink-0 grid-cols-2 overflow-hidden rounded-xl shadow-lg">
+          <TrackCover v-for="tr in shuffleCovers" :key="tr.id" :track="tr" size="fill" rounded="rounded-none" />
+        </span>
+        <span class="min-w-0 flex-1">
+          <span class="flex items-center gap-1.5 text-xs font-semibold text-accent"><Shuffle class="size-3.5" />{{ t('mix.shuffleKicker') }}</span>
+          <span class="block truncate text-lg font-black">{{ t('mix.shuffle') }}</span>
+          <span class="block truncate text-xs text-muted">{{ t('mix.shuffleHint', { n: count(library.list.length) }) }}</span>
+        </span>
+        <span class="flex size-11 shrink-0 items-center justify-center rounded-full bg-accent text-white shadow-lg transition group-active:scale-90"><Shuffle class="size-5" /></span>
       </button>
 
       <!-- Release Radar: new songs by the artists this member follows. -->

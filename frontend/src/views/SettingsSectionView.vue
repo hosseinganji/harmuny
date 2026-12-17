@@ -1,9 +1,11 @@
 <script setup lang="ts">
-import { Bell, Check, ChevronLeft, Download, Monitor, Moon, Smartphone, Sun, Trash2 } from 'lucide-vue-next'
+import { Bell, Check, ChevronLeft, Download, Monitor, Moon, RefreshCw, Smartphone, Sun, Trash2 } from 'lucide-vue-next'
 import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import DeviceSyncPanel from '@/components/DeviceSyncPanel.vue'
+import { checkForUpdate, checkingUpdate, installUpdate, latestRelease, updateAvailable } from '@/lib/appUpdate'
 import { apiBase, isNative, savedApiBase, setApiBase } from '@/lib/config'
+import { bytes } from '@/lib/format'
 import { db, kv } from '@/lib/db'
 import { LOCALES, t } from '@/lib/i18n'
 import { disablePush, enablePush, pushState, refreshPushState } from '@/lib/push'
@@ -61,6 +63,7 @@ function saveServer() {
 
 const pushBusy = ref(false)
 onMounted(() => props.section === 'notifications' && refreshPushState())
+onMounted(() => props.section === 'about' && isNative && checkForUpdate())
 async function togglePush() {
   pushBusy.value = true
   try {
@@ -194,6 +197,25 @@ function back() {
           <div class="text-sm text-muted" dir="ltr">{{ version }} · {{ buildDate }}</div>
           <div class="truncate text-xs text-subtle" dir="ltr">{{ serverHost }}</div>
         </div>
+      </section>
+      <!-- Android app: the newest version, to install from here. -->
+      <section v-if="isNative" class="card space-y-3 p-5">
+        <div class="flex items-center justify-between gap-3 text-sm">
+          <span class="text-muted">{{ t('update.installed') }}</span><span class="font-semibold" dir="ltr">{{ version }}</span>
+        </div>
+        <div v-if="latestRelease" class="flex items-center justify-between gap-3 text-sm">
+          <span class="text-muted">{{ t('update.newest') }}</span><span class="font-semibold" dir="ltr">{{ latestRelease.version }}</span>
+        </div>
+        <template v-if="updateAvailable && latestRelease">
+          <div v-if="latestRelease.notes" class="max-h-40 overflow-y-auto whitespace-pre-line rounded-2xl bg-fg/5 p-3 text-sm" dir="auto">{{ latestRelease.notes }}</div>
+          <button class="btn-primary w-full" @click="installUpdate">
+            <Download class="size-4" />{{ t('drawer.update', { v: latestRelease.version }) }}<span v-if="latestRelease.size" class="opacity-75">· {{ bytes(latestRelease.size) }}</span>
+          </button>
+        </template>
+        <div v-else-if="latestRelease" class="flex items-center gap-2 text-sm font-semibold text-success"><Check class="size-4" />{{ t('update.upToDate') }}</div>
+        <button class="btn-ghost w-full" :disabled="checkingUpdate" @click="checkForUpdate">
+          <RefreshCw class="size-4" :class="{ 'animate-spin': checkingUpdate }" />{{ t('update.check') }}
+        </button>
       </section>
       <section v-if="!standalone && !isNative" class="card p-5">
         <div class="flex items-center gap-2 font-semibold"><Smartphone class="size-5 text-accent" />{{ t('settings.install') }}</div>

@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { Play, Sparkles } from 'lucide-vue-next'
-import { computed } from 'vue'
+import { ChevronLeft, ChevronRight, Play, Sparkles } from 'lucide-vue-next'
+import { computed, ref } from 'vue'
 import { relativeTime } from '@/lib/format'
+import { scrollRowBy, vScrollRow } from '@/lib/scrollRow'
 import { t } from '@/lib/i18n'
 import type { RemoteTrack } from '@/lib/types'
 import { useLibrary } from '@/stores/library'
@@ -14,6 +15,7 @@ import TrackCover from './TrackCover.vue'
  */
 const library = useLibrary()
 const player = usePlayer()
+const row = ref<HTMLElement>()
 
 const WEEK = 7 * 24 * 3600 * 1000
 const releases = computed<RemoteTrack[]>(() => {
@@ -31,7 +33,7 @@ function play(i: number) {
 </script>
 
 <template>
-  <section v-if="releases.length" class="mt-6">
+  <section v-if="releases.length" class="group/shelf mt-6">
     <div class="mb-3 flex items-end gap-3 px-4 sm:px-6">
       <div class="min-w-0 flex-1">
         <div class="flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-[0.2em] text-accent">
@@ -39,10 +41,14 @@ function play(i: number) {
         </div>
         <h2 class="text-xl font-black tracking-tight">{{ t('releases.title') }}</h2>
       </div>
+      <div class="hidden gap-1 opacity-0 transition group-hover/shelf:opacity-100 lg:flex">
+        <button class="icon-btn size-8 bg-fg/5" @click="scrollRowBy(row, -1)"><ChevronLeft class="size-4" /></button>
+        <button class="icon-btn size-8 bg-fg/5" @click="scrollRowBy(row, 1)"><ChevronRight class="size-4" /></button>
+      </div>
       <button class="chip h-9 shrink-0 text-sm" @click="play(0)"><Play class="size-3.5 fill-current" />{{ t('releases.playAll') }}</button>
     </div>
 
-    <div class="flex snap-x snap-mandatory gap-2.5 overflow-x-auto scroll-px-4 px-4 pb-2 scrollbar-none sm:scroll-px-6 sm:px-6">
+    <div ref="row" v-scroll-row class="flex snap-x snap-mandatory gap-2.5 overflow-x-auto scroll-px-4 px-4 pb-2 scrollbar-none sm:scroll-px-6 sm:px-6">
       <button
         v-for="(tr, i) in releases"
         :key="tr.id"

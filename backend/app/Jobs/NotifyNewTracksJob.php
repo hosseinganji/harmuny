@@ -47,13 +47,14 @@ class NotifyNewTracksJob implements ShouldBeUnique, ShouldQueue
 
         // Members following an artist with a new song hear about that artist by name; everyone else gets the
         // usual summary. Each in the app language they chose.
-        $followers = DB::table('artist_follows')->whereIn('artist', $tracks->pluck('artist')->filter()->unique())->get()->groupBy('user_id');
+        $followers = DB::table('artist_follows')->whereIn('artist', $tracks->flatMap(fn (Track $t) => $t->artistNames())->unique()->values())->get()->groupBy('user_id');
         $lang = fn ($s) => ($s->user->preferences['language'] ?? 'en') === 'fa' ? 'fa' : 'en';
         [$fans, $others] = $subscriptions->partition(fn ($s) => $followers->has($s->user_id));
         foreach ($fans->groupBy('user_id') as $userId => $subs) {
             $artists = $followers[$userId]->pluck('artist')->all();
-            $theirs = $tracks->filter(fn (Track $t) => in_array($t->artist, $artists, true))->values();
-            $push->send($subs, self::followedPayload($theirs->all(), $lang($subs->first())));
+            $theirs = $tracks->filter(fn (Track $t) => array_intersect($t->artistNames(), $artists) !== [])->values();
+            $artist = array_values(array_intersect($theirs->first()->artistNames(), $artists))[0];
+            $push->send($subs, self::followedPayload($theirs->all(), $lang($subs->first()), $artist));
         }
         foreach ($others->groupBy($lang) as $language => $subs) {
             $push->send($subs, self::payload($tracks->all(), $language));
@@ -61,9 +62,9 @@ class NotifyNewTracksJob implements ShouldBeUnique, ShouldQueue
     }
 
     /** @param  Track[]  $tracks  songs by artists the member follows */
-    public static function followedPayload(array $tracks, string $lang): array
+    public static function followedPayload(array $tracks, string $lang, ?string $artist = null): array
     {
-        $artist = $tracks[0]->artist;
+        $artist ??= $tracks[0]->mainArtist();
         $line = fn (Track $t) => trim(($t->artist ? $t->artist.' – ' : '').$t->title);
         $title = $lang === 'fa' ? '🎤 آهنگ جدید از '.$artist : '🎤 New from '.$artist;
         $body = implode("\n", array_map($line, array_slice($tracks, 0, 3))).(count($tracks) > 3 ? "\n…" : '');

@@ -15,6 +15,7 @@ import LyricsView from './LyricsView.vue'
 import PlaybackOptions from './PlaybackOptions.vue'
 import PlayerControls from './PlayerControls.vue'
 import QueuePanel from './QueuePanel.vue'
+import ArtistLinks from './ArtistLinks.vue'
 import SeekBar from './SeekBar.vue'
 import TrackCover from './TrackCover.vue'
 import VolumeControl from './VolumeControl.vue'
@@ -211,13 +212,7 @@ const likePop = useLikePop(() => !!player.track && library.isLiked(player.track)
               <div class="flex items-center gap-3">
                 <div class="min-w-0 flex-1">
                   <h2 class="truncate text-2xl font-extrabold sm:text-3xl">{{ player.track.title }}</h2>
-                  <RouterLink
-                    v-if="player.track.artist && player.track.kind === 'remote'"
-                    :to="{ name: 'artist', query: { name: player.track.artist } }"
-                    class="block truncate text-lg text-muted hover:text-fg"
-                    @click="ui.nowPlayingOpen = false"
-                  >{{ player.track.artist }}</RouterLink>
-                  <p v-else class="truncate text-lg text-muted">{{ player.track.artist ?? t('track.unknownArtist') }}</p>
+                  <ArtistLinks :track="player.track" class="text-lg text-muted" link-class="hover:text-fg" @navigate="ui.nowPlayingOpen = false" />
                 </div>
                 <button
                   v-if="downloadState"

@@ -8,6 +8,8 @@ use App\Http\Resources\TrackResource;
 use App\Models\Play;
 use App\Models\Playlist;
 use App\Models\Track;
+use App\Services\ArtistIndex;
+use App\Support\MusicMetadata;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -27,7 +29,7 @@ class TrackController extends Controller
 
         $query = Track::query()
             ->search($request->query('q'))
-            ->when($request->query('artist'), fn ($q, $artist) => $q->where('artist', $artist))
+            ->when($request->query('artist'), fn ($q, $artist) => $q->byArtist($artist))
             ->when($request->query('channel'), fn ($q, $id) => $q->where('channel_id', $id));
 
         match ($request->query('sort', 'recent')) {
@@ -83,11 +85,13 @@ class TrackController extends Controller
     {
         $words = TextNormalizer::words($term);
 
-        return Track::query()
-            ->whereNotNull('artist')
-            ->select('artist', DB::raw('count(*) as tracks_count'), DB::raw('sum(play_count) as plays'))
-            ->selectRaw('max(case when has_cover = 1 then id end) as cover_track_id')
-            ->groupBy('artist')
+        // One row per artist: a song by "Vinak, Chvrsi" counts for both.
+        return DB::table('track_artists')
+            ->join('tracks', 'tracks.id', '=', 'track_artists.track_id')
+            ->whereNull('tracks.deleted_at')
+            ->select('track_artists.artist', DB::raw('count(*) as tracks_count'), DB::raw('sum(tracks.play_count) as plays'))
+            ->selectRaw('max(case when tracks.has_cover = 1 then tracks.id end) as cover_track_id')
+            ->groupBy('track_artists.artist')
             ->orderByDesc('tracks_count')
             ->get()
             ->filter(function ($row) use ($words) {
@@ -110,8 +114,12 @@ class TrackController extends Controller
 
     public function artist(Request $request): JsonResponse
     {
-        $name = (string) $request->query('name');
-        $tracks = Track::query()->where('artist', $name)->orderByDesc('play_count')->orderByDesc('posted_at')->get();
+        // Old links may still carry a name as posted ("Armin Zarei ~ UpMusic"): open the artist it is now.
+        $asked = (string) $request->query('name');
+        $name = DB::table('track_artists')->where('artist', $asked)->exists()
+            ? $asked
+            : (app(ArtistIndex::class)->resolve(MusicMetadata::splitArtists($asked))[0] ?? $asked);
+        $tracks = Track::query()->byArtist($name)->orderByDesc('play_count')->orderByDesc('posted_at')->get();
         abort_if($tracks->isEmpty(), 404);
 
         return response()->json([
@@ -151,7 +159,7 @@ class TrackController extends Controller
             'play_count' => (int) $track->play_count,
             'listeners' => DB::table('plays')->where('track_id', $track->id)->distinct()->count('user_id'),
             'likes' => DB::table('track_likes')->where('track_id', $track->id)->count(),
-            'followers' => $track->artist ? DB::table('artist_follows')->where('artist', $track->artist)->count() : 0,
+            'followers' => $track->mainArtist() ? DB::table('artist_follows')->where('artist', $track->mainArtist())->count() : 0,
         ]);
     }
 

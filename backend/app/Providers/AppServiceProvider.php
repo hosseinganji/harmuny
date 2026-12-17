@@ -11,7 +11,8 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
-        //
+        // Holds the known artist names between songs of one request or job.
+        $this->app->singleton(\App\Services\ArtistIndex::class);
     }
 
     /**

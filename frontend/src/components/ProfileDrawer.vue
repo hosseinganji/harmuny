@@ -4,6 +4,7 @@ import { BarChart3, ChevronRight, Download, HandHelping, HardDrive, Heart, Histo
 import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import Avatar from '@/components/Avatar.vue'
+import { checkForUpdate, installUpdate, isNewer } from '@/lib/appUpdate'
 import { apiBase, isNative } from '@/lib/config'
 import { t } from '@/lib/i18n'
 import { useAuth } from '@/stores/auth'
@@ -34,15 +35,15 @@ const items = computed(() => [
 ])
 
 // Compare this copy of the app with the version the server has now (version.json is never cached).
+// The Android app asks which APK is the newest instead: the web files can be out before the APK is.
 const latest = ref<string | null>(null)
-const isNewer = (a: string, b: string) => {
-  const [x, y] = [a, b].map((v) => v.split('.').map(Number))
-  for (let i = 0; i < 3; i++) if ((x[i] ?? 0) !== (y[i] ?? 0)) return (x[i] ?? 0) > (y[i] ?? 0)
-  return false
-}
 const updateAvailable = computed(() => !!latest.value && isNewer(latest.value, version))
 watch(() => ui.drawerOpen, async (open) => {
   if (!open || !navigator.onLine) return
+  if (isNative) {
+    latest.value = (await checkForUpdate())?.version ?? null
+    return
+  }
   try {
     const res = await fetch(`${apiBase()}/version.json`, { cache: 'no-store' })
     if (res.ok) latest.value = (await res.json()).version ?? null
@@ -50,10 +51,9 @@ watch(() => ui.drawerOpen, async (open) => {
     // Offline or blocked: show no badge.
   }
 })
-/** The Android app updates by installing the newest APK from GitHub; the web app by reloading. */
-const APK_URL = 'https://github.com/hosseinganji/harmuny/releases/latest/download/harmony.apk'
+/** The Android app updates by installing the newest APK; the web app by reloading. */
 function update() {
-  if (isNative) location.href = APK_URL
+  if (isNative) installUpdate()
   else location.reload()
 }
 
